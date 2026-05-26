@@ -1,0 +1,75 @@
+##Investigating UCI floral data using Decision Tree and Random Forest
+
+iris.uci <- read.csv(
+  url("http://archive.ics.uci.edu/ml/machine-learning-databases/iris/iris.data"),
+  header = FALSE)
+colnames(iris.uci) <- c("sepal.length","sepal.width","petal.length","petal.width","species")
+
+iris.uci[35,4] <- 0.2
+iris.uci[38,2:3] <- c(3.6, 1.4)
+
+library(plyr)
+iris.uci$species <- mapvalues(iris.uci$species,
+                              from = c("Iris-setosa","Iris-versicolor","Iris-virginica"),
+                              to   = c("setosa","versicolor","virginica"))
+
+#Data summary
+head(iris.uci)
+summary(iris.uci)
+
+#Decision Tree
+library(rpart)
+iris.tree <- rpart(species ~sepal.length + sepal.width + petal.length + petal.width, iris.uci, method="class")
+species ~ .
+iris.tree
+
+library(rpart.plot)
+prp(iris.tree,type = 2,extra="auto",nn=TRUE,branch=1,varlen = 0,yesno = 2)
+
+#Training & testing model
+set.seed(42)
+train.idx <- sample(1:150, 105)
+train <- iris.uci[train.idx, ]
+test  <- iris.uci[-train.idx, ]
+iris.tree <- rpart(species ~ ., data = train, method = "class")
+pred <- predict(iris.tree, test, type = "class")
+table(Predicted = pred, Actual = test$species)
+
+#Accuracy test
+mean(pred == test$species)
+
+#Cross-validation
+library(caret)
+
+train.control <- trainControl(method = "cv", number = 10)
+cv.model <- train(species ~ ., data = iris.uci, method = "rpart",
+                  trControl = train.control)
+print(cv.model)
+
+
+#Random Forest
+library(randomForest)
+
+iris.uci$species <- as.factor(iris.uci$species)
+train$species <- as.factor(train$species)
+
+rf.model <- randomForest(species ~ ., data = train, ntree = 100)
+rf.pred <- predict(rf.model, test)
+
+#Confusion matrix
+table(Predicted = rf.pred, Actual = test$species)
+
+#Accuracy
+rf.accuracy <- mean(rf.pred == test$species)
+cat("Random Forest Accuracy:", round(rf.accuracy * 100, 2), "%\n")
+
+#Compare models
+results <- data.frame(
+  Model    = c("Decision Tree", "Random Forest"),
+  Accuracy = c(mean(pred == test$species),
+               mean(rf.pred == test$species))
+)
+print(results)
+
+#Variable importance
+varImpPlot(rf.model, main = "Variable Importance - Random Forest")
